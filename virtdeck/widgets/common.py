@@ -13,6 +13,7 @@ class StatBar(Horizontal):
     DEFAULT_CSS = """
     StatBar {
         height: 1;
+        max-height: 1;
         width: 1fr;
     }
     StatBar > .stat-label {

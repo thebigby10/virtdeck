@@ -26,8 +26,12 @@ from .models import (
     DomainState,
     DomainStats,
     HostInfo,
+    Network,
     NicInfo,
+    PoolState,
     Snapshot,
+    StoragePool,
+    StorageVolume,
 )
 
 # Map libvirt's integer state codes to our normalized enum. The codes are stable
@@ -42,6 +46,15 @@ _STATE_FALLBACK = {
     5: DomainState.SHUTOFF,
     6: DomainState.CRASHED,
     7: DomainState.PMSUSPENDED,
+}
+
+# VIR_STORAGE_POOL_INACTIVE=0, BUILDING=1, RUNNING=2, DEGRADED=3, INACCESSIBLE=4
+_POOL_STATE_FALLBACK = {
+    0: PoolState.INACTIVE,
+    1: PoolState.BUILDING,
+    2: PoolState.RUNNING,
+    3: PoolState.DEGRADED,
+    4: PoolState.INACCESSIBLE,
 }
 
 
@@ -124,11 +137,16 @@ class LibvirtBackend:
             )
 
     def host_cpu_usage(self) -> float:
-        """Instantaneous host CPU usage as a fraction of all cores."""
+        """Instantaneous host CPU usage as a fraction of all cores.
+
+        ``getCPUStats(-1)['cpu_time']`` is cumulative nanoseconds summed across
+        every core, so the delta divided by elapsed wall-clock time is already
+        a fraction of total capacity and only needs clamping.
+        """
         with self._lock:
             conn = self._require_conn()
             cpu_time = conn.getCPUStats(-1).get("cpu_time", 0)
-            wall = _now_ns() * int(conn.getInfo()[2] or 1)
+            wall = _now_ns()
             prev = self._state_cache.get("__host__")
             self._state_cache["__host__"] = _StateSample(cpu_time, wall)
             if prev is None:
@@ -300,6 +318,274 @@ class LibvirtBackend:
                     pass
                 results.append(stats)
             return results
+
+    # -- storage --------------------------------------------------------------
+
+    def list_pools(self) -> list[StoragePool]:
+        with self._lock:
+            conn = self._require_conn()
+            out: list[StoragePool] = []
+            for pool in conn.listAllStoragePools(0):
+                out.append(self._pool_info(pool))
+            out.sort(key=lambda p: p.name.lower())
+            return out
+
+    def _pool_info(self, pool) -> StoragePool:
+        name = pool.name()
+        try:
+            uuid = str(pool.UUIDString())
+        except Exception:
+            uuid = ""
+        pool_type = ""
+        try:
+            pool_type = pool.XMLDesc(0).split("<pool type='")[1].split("'")[0]
+        except Exception:
+            pass
+        state = PoolState.UNKNOWN
+        try:
+            state = _POOL_STATE_FALLBACK.get(pool.state(), PoolState.UNKNOWN)
+        except Exception:
+            pass
+        cap = alloc = avail = 0
+        try:
+            info = pool.info()
+            cap, alloc, avail = int(info[1]), int(info[2]), int(info[3])
+        except Exception:
+            pass
+        autostart = False
+        try:
+            autostart = bool(pool.autostart())
+        except Exception:
+            pass
+        return StoragePool(
+            name=name,
+            uuid=uuid,
+            pool_type=pool_type,
+            state=state,
+            capacity_bytes=cap,
+            allocation_bytes=alloc,
+            available_bytes=avail,
+            autostart=autostart,
+        )
+
+    def _lookup_pool(self, name: str):
+        return self._require_conn().storagePoolLookupByName(name)
+
+    def pool_volumes(self, pool_name: str) -> list[StorageVolume]:
+        with self._lock:
+            pool = self._lookup_pool(pool_name)
+            if not pool.isActive():
+                pool.create(0)
+            out: list[StorageVolume] = []
+            for vol in pool.listAllVolumes(0):
+                name = vol.name()
+                path = ""
+                try:
+                    path = vol.path()
+                except Exception:
+                    pass
+                fmt = ""
+                try:
+                    xml = vol.XMLDesc(0)
+                    if "<format type=" in xml:
+                        fmt = xml.split("<format type='")[1].split("'")[0]
+                except Exception:
+                    pass
+                cap = alloc = 0
+                try:
+                    info = vol.info()
+                    cap, alloc = int(info[1]), int(info[2])
+                except Exception:
+                    pass
+                out.append(
+                    StorageVolume(
+                        name=name, path=path, format=fmt,
+                        capacity_bytes=cap, allocation_bytes=alloc,
+                    )
+                )
+            out.sort(key=lambda v: v.name.lower())
+            return out
+
+    def create_volume(self, pool_name: str, name: str, capacity_gib: float, fmt: str = "qcow2") -> str:
+        with self._lock:
+            pool = self._lookup_pool(pool_name)
+            if not pool.isActive():
+                pool.create(0)
+            cap = int(capacity_gib * 1024**3)
+            xml = (
+                f"<volume><name>{_xml_escape(name)}</name>"
+                f"<capacity unit='bytes'>{cap}</capacity>"
+                f"<target><format type='{_xml_escape(fmt)}'/></target></volume>"
+            )
+            vol = pool.createXML(xml, 0)
+            return vol.name()
+
+    def delete_volume(self, pool_name: str, volume_name: str) -> None:
+        with self._lock:
+            pool = self._lookup_pool(pool_name)
+            vol = pool.storageVolLookupByName(volume_name)
+            vol.delete(0)
+
+    def resize_volume(self, pool_name: str, volume_name: str, capacity_gib: float) -> None:
+        with self._lock:
+            pool = self._lookup_pool(pool_name)
+            vol = pool.storageVolLookupByName(volume_name)
+            vol.resize(int(capacity_gib * 1024**3), 0)
+
+    def clone_volume(self, pool_name: str, volume_name: str, new_name: str) -> str:
+        with self._lock:
+            lv = self._libvirt
+            conn = self._require_conn()
+            pool = self._lookup_pool(pool_name)
+            vol = pool.storageVolLookupByName(volume_name)
+            xml = (
+                f"<volume><name>{_xml_escape(new_name)}</name>"
+                f"<target><format type='qcow2'/></target></volume>"
+            )
+            flags = getattr(lv, "VIR_STORAGE_VOL_CREATE_PREALLOC_METADATA", 0)
+            new_vol = pool.createXMLFrom(xml, vol, flags)
+            return new_vol.name()
+
+    def start_pool(self, name: str) -> None:
+        with self._lock:
+            pool = self._lookup_pool(name)
+            if not pool.isActive():
+                pool.create(0)
+
+    def stop_pool(self, name: str) -> None:
+        with self._lock:
+            pool = self._lookup_pool(name)
+            if pool.isActive():
+                pool.destroy()
+
+    def set_pool_autostart(self, name: str, enabled: bool) -> None:
+        with self._lock:
+            self._lookup_pool(name).setAutostart(1 if enabled else 0)
+
+    def create_pool(self, name: str, target_path: str) -> str:
+        with self._lock:
+            xml = (
+                f"<pool type='dir'><name>{_xml_escape(name)}</name>"
+                f"<target><path>{_xml_escape(target_path)}</path></target></pool>"
+            )
+            conn = self._require_conn()
+            pool = conn.defineXML(xml)
+            pool.build(0)
+            pool.create(0)
+            return pool.name()
+
+    # -- networks -------------------------------------------------------------
+
+    def list_networks(self) -> list[Network]:
+        with self._lock:
+            conn = self._require_conn()
+            out: list[Network] = []
+            for net in conn.listAllNetworks(0):
+                out.append(self._network_info(net))
+            out.sort(key=lambda n: n.name.lower())
+            return out
+
+    def _network_info(self, net) -> Network:
+        active = False
+        try:
+            active = bool(net.isActive())
+        except Exception:
+            pass
+        autostart = False
+        try:
+            autostart = bool(net.autostart())
+        except Exception:
+            pass
+        bridge = ""
+        forward = "nat"
+        subnet = ""
+        leases = 0
+        try:
+            xml = net.XMLDesc(0)
+            if "<bridge name=" in xml:
+                bridge = xml.split("<bridge name='")[1].split("'")[0]
+            if "<forward mode=" in xml:
+                forward = xml.split("<forward mode='")[1].split("'")[0]
+            elif "<forward/>" in xml:
+                forward = "nat"
+            if "<ip address=" in xml:
+                subnet = xml.split("<ip address='")[1].split("'")[0]
+        except Exception:
+            pass
+        try:
+            leases = len(net.DHCPLeases())
+        except Exception:
+            pass
+        return Network(
+            name=net.name(),
+            uuid=str(net.UUIDString()),
+            active=active,
+            autostart=autostart,
+            bridge=bridge,
+            forward_mode=forward,
+            subnet=subnet,
+            leases=leases,
+        )
+
+    def _lookup_net(self, name: str):
+        return self._require_conn().networkLookupByName(name)
+
+    def start_network(self, name: str) -> None:
+        with self._lock:
+            net = self._lookup_net(name)
+            if not net.isActive():
+                net.create()
+
+    def stop_network(self, name: str) -> None:
+        with self._lock:
+            net = self._lookup_net(name)
+            if net.isActive():
+                net.destroy()
+
+    def set_network_autostart(self, name: str, enabled: bool) -> None:
+        with self._lock:
+            self._lookup_net(name).setAutostart(1 if enabled else 0)
+
+    def network_xml(self, name: str) -> str:
+        with self._lock:
+            return self._lookup_net(name).XMLDesc(0)
+
+    def create_network(
+        self, name: str, subnet: str, forward_mode: str = "nat", bridge: str = ""
+    ) -> str:
+        """Define a simple virtual network (NAT/route/isolated) and start it."""
+        with self._lock:
+            parts = [f"<network><name>{_xml_escape(name)}</name>"]
+            if forward_mode == "isolated":
+                pass
+            elif forward_mode == "route":
+                parts.append("<forward mode='route'/>")
+            elif forward_mode == "bridge" and bridge:
+                parts.append(f"<forward mode='bridge'/><bridge name='{_xml_escape(bridge)}'/>")
+            else:
+                parts.append("<forward mode='nat'/>")
+            if subnet and forward_mode != "bridge":
+                parts.append(
+                    f"<ip address='{_xml_escape(subnet)}' netmask='255.255.255.0'>"
+                    "<dhcp><range start='1' end='254'/></dhcp></ip>"
+                )
+            parts.append("</network>")
+            conn = self._require_conn()
+            net = conn.networkDefineXML("".join(parts))
+            net.create()
+            return net.name()
+
+    def define_network_xml(self, xml: str) -> str:
+        with self._lock:
+            net = self._require_conn().networkDefineXML(xml)
+            return net.name()
+
+    def delete_network(self, name: str) -> None:
+        with self._lock:
+            net = self._lookup_net(name)
+            if net.isActive():
+                net.destroy()
+            net.undefine()
 
     # -- snapshots ------------------------------------------------------------
 

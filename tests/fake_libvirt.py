@@ -161,7 +161,7 @@ class _Connection:
     def lookupByName(self, name: str):
         return self._domains[name]
 
-    def defineXML(self, xml: str):
+    def __define_domain__(self, xml: str):
         import xml.etree.ElementTree as ET
 
         root = ET.fromstring(xml)
@@ -179,8 +179,183 @@ class _Connection:
         self._domains[name] = dom
         return dom
 
+    def listAllStoragePools(self, flags=0):
+        self.__init_pools__()
+        return list(self._pools.values())
+
+    def storagePoolLookupByName(self, name):
+        self.__init_pools__()
+        return self._pools[name]
+
+    def defineXML(self, xml: str):
+        if xml.lstrip().startswith("<pool"):
+            import xml.etree.ElementTree as ET
+            name = ET.fromstring(xml).findtext("name")
+            self.__init_pools__()
+            self._pools[name] = _Pool(name)
+            return self._pools[name]
+        return self.__define_domain__(xml)
+
+    def listAllNetworks(self, flags=0):
+        self.__init_nets__()
+        return list(self._nets.values())
+
+    def networkLookupByName(self, name):
+        self.__init_nets__()
+        return self._nets[name]
+
+    def networkDefineXML(self, xml: str):
+        import xml.etree.ElementTree as ET
+        name = ET.fromstring(xml).findtext("name")
+        self.__init_nets__()
+        self._nets[name] = _Network(name, active=False)
+        return self._nets[name]
+
+    def __init_pools__(self):
+        if not hasattr(self, "_pools"):
+            self._pools = {"default": _Pool("default"), "fast": _Pool("fast")}
+
+    def __init_nets__(self):
+        if not hasattr(self, "_nets"):
+            self._nets = {"default": _Network("default", active=True), "mgmt": _Network("mgmt", active=False)}
+
     def close(self) -> None:
         pass
+
+
+
+
+class _Volume:
+    def __init__(self, name, path, fmt="qcow2", cap=10 * 1024**3, alloc=1 * 1024**3):
+        self._name = name
+        self._path = path
+        self._fmt = fmt
+        self._cap = cap
+        self._alloc = alloc
+
+    def name(self):
+        return self._name
+
+    def path(self):
+        return self._path
+
+    def XMLDesc(self, flags=0):
+        return f"<volume><name>{self._name}</name><target><format type='{self._fmt}'/></target></volume>"
+
+    def info(self):
+        return (1, self._cap, self._alloc, 0)
+
+    def resize(self, cap, flags=0):
+        self._cap = cap
+
+    def delete(self, flags=0):
+        pass
+
+
+class _Pool:
+    def __init__(self, name, ptype="dir"):
+        self._name = name
+        self._ptype = ptype
+        self._active = True
+        self._vols = {}
+        if name == "default":
+            self._vols["alpha.qcow2"] = _Volume("alpha.qcow2", "/var/lib/libvirt/images/alpha.qcow2")
+
+    def name(self):
+        return self._name
+
+    def UUIDString(self):
+        return str(_uuid.uuid5(_uuid.NAMESPACE_DNS, "pool-" + self._name))
+
+    def XMLDesc(self, flags=0):
+        return f"<pool type='{self._ptype}'><name>{self._name}</name></pool>"
+
+    def info(self):
+        return (0 if self._active else 1, 100 * 1024**3, 25 * 1024**3, 75 * 1024**3)
+
+    def state(self):
+        return 2 if self._active else 0
+
+    def isActive(self):
+        return self._active
+
+    def create(self, flags=0):
+        self._active = True
+
+    def build(self, flags=0):
+        pass
+
+    def destroy(self):
+        self._active = False
+
+    def autostart(self):
+        return 1
+
+    def setAutostart(self, v):
+        pass
+
+    def listAllVolumes(self, flags=0):
+        return list(self._vols.values())
+
+    def storageVolLookupByName(self, name):
+        return self._vols[name]
+
+    def createXML(self, xml, flags=0):
+        import xml.etree.ElementTree as ET
+        root = ET.fromstring(xml)
+        name = root.findtext("name")
+        cap = int(root.findtext("capacity") or 0)
+        vol = _Volume(name, f"/fake/{self._name}/{name}", cap=cap, alloc=0)
+        self._vols[name] = vol
+        return vol
+
+    def createXMLFrom(self, xml, src, flags=0):
+        import xml.etree.ElementTree as ET
+        root = ET.fromstring(xml)
+        name = root.findtext("name")
+        vol = _Volume(name, f"/fake/{self._name}/{name}", cap=src._cap, alloc=src._alloc)
+        self._vols[name] = vol
+        return vol
+
+
+class _Network:
+    def __init__(self, name, active=True):
+        self._name = name
+        self._active = active
+
+    def name(self):
+        return self._name
+
+    def UUIDString(self):
+        return str(_uuid.uuid5(_uuid.NAMESPACE_DNS, "net-" + self._name))
+
+    def isActive(self):
+        return self._active
+
+    def autostart(self):
+        return 1
+
+    def setAutostart(self, v):
+        pass
+
+    def create(self):
+        self._active = True
+
+    def destroy(self):
+        self._active = False
+
+    def undefine(self):
+        pass
+
+    def DHCPLeases(self, mac=None, flags=0):
+        return [{"mac": "52:54:00:00:00:01"}] if self._active else []
+
+    def XMLDesc(self, flags=0):
+        return (
+            f"<network><name>{self._name}</name><forward mode='nat'/>"
+            "<bridge name='virbr0'/>"
+            "<ip address='192.168.122.1' netmask='255.255.255.0'/></network>"
+        )
 
 
 def open(uri: str) -> _Connection:  # noqa: A001 - mirrors libvirt API

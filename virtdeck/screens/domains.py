@@ -24,6 +24,7 @@ from textual.widgets import (
     Static,
 )
 
+from .dialogs import ConfirmDialog, ErrorDialog
 from ..services.async_client import AsyncLibvirt, connect
 from ..services.models import DomainDetail, DomainInfo, DomainState, DomainStats
 from ..services.poller import StatsUpdated
@@ -52,8 +53,8 @@ STATE_GLYPH = {
 }
 
 KEYHINT = (
-    "s start  S shutdown  p pause/resume  a autostart  Enter details  "
-    "Del delete  Ctrl+R refresh  q quit"
+    "s start  S shutdown  p pause  a autostart  Enter details  [1] storage  "
+    "[2] networks  [3] host  Ctrl+R refresh"
 )
 
 class ConnectionsScreen(ModalScreen):
@@ -125,59 +126,6 @@ class ConnectionsScreen(ModalScreen):
         self.dismiss(client)
 
 
-class ErrorDialog(ModalScreen):
-    BINDINGS = [Binding("escape", "close", "Close"), Binding("enter", "close", "Close")]
-
-    def __init__(self, title: str, message: str) -> None:
-        super().__init__()
-        self._title = title
-        self._message = message
-
-    def compose(self) -> ComposeResult:
-        with Vertical(id="dialog"):
-            yield Label(self._title, classes="title")
-            with VerticalScroll():
-                yield Static(self._message)
-            with Horizontal(classes="buttons"):
-                yield Button("Close", variant="primary", id="close")
-
-    def on_button_pressed(self, event: Button.Pressed) -> None:
-        self.dismiss(None)
-
-    def action_close(self) -> None:
-        self.dismiss(None)
-
-
-class ConfirmDialog(ModalScreen):
-    BINDINGS = [Binding("escape", "cancel", "Cancel")]
-
-    def __init__(self, title: str, message: str, on_confirm) -> None:
-        super().__init__()
-        self._title = title
-        self._message = message
-        self._on_confirm = on_confirm
-
-    def compose(self) -> ComposeResult:
-        with Vertical(id="dialog"):
-            yield Label(self._title, classes="title")
-            yield Static(self._message)
-            with Horizontal(classes="buttons"):
-                yield Button("Cancel", id="cancel")
-                yield Button("Confirm", variant="error", id="confirm")
-
-    @on(Button.Pressed, "#confirm")
-    def _confirm(self) -> None:
-        self.app.pop_screen()
-        self._on_confirm()
-
-    @on(Button.Pressed, "#cancel")
-    def _cancel(self) -> None:
-        self.app.pop_screen()
-
-    def action_cancel(self) -> None:
-        self.app.pop_screen()
-
-
 class DomainsScreen(Screen):
     """The main view once connected: domain table + detail panel."""
 
@@ -190,6 +138,9 @@ class DomainsScreen(Screen):
         Binding("enter", "open_detail", "Details"),
         Binding("delete", "delete_domain", "Delete", show=False),
         Binding("e", "open_detail", "Details", show=False),
+        Binding("1", "goto_storage", "Storage", show=False),
+        Binding("2", "goto_networks", "Networks", show=False),
+        Binding("3", "goto_host", "Host", show=False),
     ]
 
     def __init__(self, uri: str) -> None:
@@ -445,6 +396,21 @@ class DomainsScreen(Screen):
             from .domain_detail import DomainDetailScreen
 
             self.app.push_screen(DomainDetailScreen(self._selected))
+
+    def action_goto_storage(self) -> None:
+        from .storage import StorageScreen
+
+        self.app.push_screen(StorageScreen())
+
+    def action_goto_networks(self) -> None:
+        from .networks import NetworksScreen
+
+        self.app.push_screen(NetworksScreen())
+
+    def action_goto_host(self) -> None:
+        from .host import HostScreen
+
+        self.app.push_screen(HostScreen())
 
     def report_error(self, message: str) -> None:
         self.report_background_error(message)

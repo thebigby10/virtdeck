@@ -17,7 +17,10 @@ from .models import (
     DomainInfo,
     DomainStats,
     HostInfo,
+    Network,
     Snapshot,
+    StoragePool,
+    StorageVolume,
 )
 
 
@@ -113,6 +116,63 @@ class AsyncLibvirt:
 
     async def clone(self, source: str, dest_name: str, new_disks: bool = True) -> str:
         return await self._run(self._backend.clone_domain, source, dest_name, new_disks)
+
+    # storage
+    async def list_pools(self) -> list[StoragePool]:
+        return await self._run(self._backend.list_pools)
+
+    async def pool_volumes(self, pool_name: str) -> list[StorageVolume]:
+        return await self._run(self._backend.pool_volumes, pool_name)
+
+    async def create_volume(
+        self, pool_name: str, name: str, capacity_gib: float, fmt: str = "qcow2"
+    ) -> str:
+        return await self._run(self._backend.create_volume, pool_name, name, capacity_gib, fmt)
+
+    async def delete_volume(self, pool_name: str, volume_name: str) -> None:
+        await self._run(self._backend.delete_volume, pool_name, volume_name)
+
+    async def resize_volume(self, pool_name: str, volume_name: str, capacity_gib: float) -> None:
+        await self._run(self._backend.resize_volume, pool_name, volume_name, capacity_gib)
+
+    async def clone_volume(self, pool_name: str, volume_name: str, new_name: str) -> str:
+        return await self._run(self._backend.clone_volume, pool_name, volume_name, new_name)
+
+    async def start_pool(self, name: str) -> None:
+        await self._run(self._backend.start_pool, name)
+
+    async def stop_pool(self, name: str) -> None:
+        await self._run(self._backend.stop_pool, name)
+
+    async def set_pool_autostart(self, name: str, enabled: bool) -> None:
+        await self._run(self._backend.set_pool_autostart, name, enabled)
+
+    async def create_pool(self, name: str, target_path: str) -> str:
+        return await self._run(self._backend.create_pool, name, target_path)
+
+    # networks
+    async def list_networks(self) -> list[Network]:
+        return await self._run(self._backend.list_networks)
+
+    async def start_network(self, name: str) -> None:
+        await self._run(self._backend.start_network, name)
+
+    async def stop_network(self, name: str) -> None:
+        await self._run(self._backend.stop_network, name)
+
+    async def set_network_autostart(self, name: str, enabled: bool) -> None:
+        await self._run(self._backend.set_network_autostart, name, enabled)
+
+    async def network_xml(self, name: str) -> str:
+        return await self._run(self._backend.network_xml, name)
+
+    async def create_network(
+        self, name: str, subnet: str, forward_mode: str = "nat", bridge: str = ""
+    ) -> str:
+        return await self._run(self._backend.create_network, name, subnet, forward_mode, bridge)
+
+    async def delete_network(self, name: str) -> None:
+        await self._run(self._backend.delete_network, name)
 
     # snapshots
     async def list_snapshots(self, name: str) -> list[Snapshot]:

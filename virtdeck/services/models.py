@@ -131,3 +131,69 @@ class NicInfo:
     source: str  # network name or bridge
     model: str = "virtio"
     interface_type: str = "network"
+
+
+class PoolState(str, Enum):
+    INACTIVE = "inactive"
+    BUILDING = "building"
+    RUNNING = "running"
+    DEGRADED = "degraded"
+    INACCESSIBLE = "inaccessible"
+    UNKNOWN = "unknown"
+
+    @property
+    def is_active(self) -> bool:
+        return self in (PoolState.RUNNING, PoolState.DEGRADED, PoolState.BUILDING)
+
+    @property
+    def is_faulted(self) -> bool:
+        return self in (PoolState.DEGRADED, PoolState.INACCESSIBLE)
+
+
+@dataclass(slots=True)
+class StoragePool:
+    name: str
+    uuid: str
+    pool_type: str  # dir / logical / iscsi / ...
+    state: PoolState
+    capacity_bytes: int = 0
+    allocation_bytes: int = 0
+    available_bytes: int = 0
+    autostart: bool = False
+
+    @property
+    def usage(self) -> float:
+        if not self.capacity_bytes:
+            return 0.0
+        return min(1.0, self.allocation_bytes / self.capacity_bytes)
+
+
+@dataclass(slots=True)
+class StorageVolume:
+    name: str
+    path: str
+    format: str  # qcow2 / raw / ...
+    capacity_bytes: int = 0
+    allocation_bytes: int = 0
+
+    @property
+    def share(self) -> float:
+        if not self.capacity_bytes:
+            return 0.0
+        return min(1.0, self.allocation_bytes / self.capacity_bytes)
+
+
+@dataclass(slots=True)
+class Network:
+    name: str
+    uuid: str
+    active: bool
+    autostart: bool = False
+    bridge: str = ""
+    forward_mode: str = "nat"  # nat / route / bridge / isolate / open
+    subnet: str = ""
+    leases: int = 0
+
+    @property
+    def state_text(self) -> str:
+        return "active" if self.active else "inactive"
