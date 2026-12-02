@@ -122,3 +122,7 @@ guests, and the `virt-install` execution in the new-VM wizard.
 
 GPL-2.0-or-later, declared in `pyproject.toml`. A `LICENSE` file has not been added to
 the repository yet; add the GPL-2.0 text before publishing.
+
+## Contributors
+
+See [CONTRIBUTORS.md](CONTRIBUTORS.md).

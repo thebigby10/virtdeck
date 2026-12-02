@@ -9,7 +9,11 @@ description = "A modern terminal UI for managing libvirt virtual machines."
 readme = "README.md"
 requires-python = ">=3.10"
 license = { text = "GPL-2.0-or-later" }
-authors = [{ name = "virtdeck contributors" }]
+authors = [
+  { name = "thebigby10" },
+  { name = "deepseek-v4.1-flash (AI agent, sleepyai / OpenCode)" },
+]
+maintainers = [{ name = "thebigby10" }]
 keywords = ["libvirt", "qemu", "kvm", "tui", "textual", "virtualization"]
 classifiers = [
   "Environment :: Console",
