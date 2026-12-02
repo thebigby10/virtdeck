@@ -9,14 +9,17 @@ of its own and does not shell out to `virsh` for its core operations.
 
 ## Status
 
-Work in progress. Phases 1 and 2 are in:
+Work in progress. Phases 1–3 are in:
 
 - **Domains:** list with lifecycle control, autostart, live CPU/memory stats and host load.
 - **Domain details** (Enter on a VM): overview, hardware editor (vCPUs, memory, title,
   description), XML viewer/editor, snapshots (create/revert/delete) and a clone action.
+- **Storage** (`1`): pools with usage, their volumes, and create/start/stop/delete.
+- **Networks** (`2`): virtual networks with forward mode, bridge, subnet and lease count,
+  create/start/stop/autostart/delete, XML preview.
+- **Host** (`3`): node identity, capacity, and live CPU/memory with per-domain breakdown.
 
-Storage pools, virtual networks, the host overview screen, the in-terminal serial
-console and the new-VM wizard come next.
+The in-terminal serial console and the new-VM wizard come next.
 
 ## Requirements
 
