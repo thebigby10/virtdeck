@@ -1,0 +1,114 @@
+/* virtdeck theme: dark, high-contrast, terminal-native. */
+
+Screen {
+    background: $surface;
+    color: $text;
+}
+
+#topbar {
+    dock: top;
+    height: 1;
+    background: $boost;
+    color: $text;
+    padding: 0 1;
+}
+
+#topbar .title {
+    text-style: bold;
+    color: $accent;
+}
+
+#topbar .host {
+    color: $text-muted;
+}
+
+#status {
+    dock: bottom;
+    height: 1;
+    background: $boost;
+    color: $text-muted;
+    padding: 0 1;
+}
+
+DataTable {
+    height: 1fr;
+    width: 1fr;
+}
+
+DataTable > .datatable--header {
+    text-style: bold;
+    background: $accent 20%;
+}
+
+DataTable > .datatable--cursor {
+    background: $accent 40%;
+}
+
+.state-running   { color: $success; text-style: bold; }
+.state-paused    { color: $warning; text-style: bold; }
+.state-shutoff   { color: $text-muted; }
+.state-crashed   { color: $error; text-style: bold; }
+.state-unknown   { color: $text-muted; }
+
+#detail-panel {
+    height: 1fr;
+    border: round $accent 40%;
+    padding: 1;
+}
+
+.gauge {
+    margin: 0 1;
+}
+
+#empty {
+    content-align: center middle;
+    height: 1fr;
+    color: $text-muted;
+}
+
+ModalScreen {
+    align: center middle;
+}
+
+#dialog {
+    width: 80;
+    height: auto;
+    max-height: 90%;
+    border: thick $accent;
+    background: $surface;
+    padding: 1 2;
+}
+
+#dialog > .title {
+    text-style: bold;
+    color: $accent;
+    padding-bottom: 1;
+}
+
+#dialog > .hint {
+    color: $text-muted;
+    padding-bottom: 1;
+}
+
+#dialog .buttons {
+    height: 3;
+    align-horizontal: right;
+    padding-top: 1;
+}
+
+#dialog .buttons Button {
+    margin-left: 2;
+}
+
+Input, Select, TextArea {
+    margin-bottom: 1;
+}
+
+TextArea {
+    height: 1fr;
+}
+
+.toast-error {
+    background: $error;
+    color: $text;
+}
