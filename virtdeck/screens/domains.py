@@ -68,6 +68,13 @@ class ConnectionsScreen(ModalScreen):
         self._connections = connections
 
     def compose(self) -> ComposeResult:
+        uris = {c.uri for c in self._connections}
+        options = [(f"{c.name}  ({c.uri})", c.uri) for c in self._connections]
+        select = Select(options, id="conn-select", prompt="Saved connections")
+        if self._default_uri in uris:
+            select.value = self._default_uri
+        # Otherwise leave the Select unselected; the Input carries the ad-hoc URI,
+        # because a Select only accepts a value that is one of its options.
         with Vertical(id="dialog"):
             yield Label("Connect to libvirt", classes="title")
             yield Label(
@@ -75,12 +82,7 @@ class ConnectionsScreen(ModalScreen):
                 "or qemu+ssh://user@host/system.",
                 classes="hint",
             )
-            yield Select(
-                [(f"{c.name}  ({c.uri})", c.uri) for c in self._connections],
-                value=self._default_uri,
-                id="conn-select",
-                prompt="Saved connections",
-            )
+            yield select
             yield Input(self._default_uri, id="conn-uri", placeholder="qemu:///system")
             with Horizontal(classes="buttons"):
                 yield Button("Connect", variant="primary", id="connect")
@@ -123,7 +125,18 @@ class ConnectionsScreen(ModalScreen):
             connect_btn.label = "Connect"
             self.app.push_screen(ErrorDialog(f"Could not connect to {uri}", str(exc)))
             return
+        self._remember(uri)
         self.dismiss(client)
+
+    def _remember(self, uri: str) -> None:
+        """Add an ad-hoc URI to the saved connections so it is offered next time."""
+        cfg = self.app.config
+        if not any(c.uri == uri for c in cfg.connections):
+            cfg.add_connection(uri, uri)
+            try:
+                cfg.save()
+            except OSError:
+                pass
 
 
 class DomainsScreen(Screen):
