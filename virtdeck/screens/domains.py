@@ -53,8 +53,8 @@ STATE_GLYPH = {
 }
 
 KEYHINT = (
-    "s start  S shutdown  p pause  a autostart  Enter details  [1] storage  "
-    "[2] networks  [3] host  Ctrl+R refresh"
+    "s start  S shutdown  p pause  a autostart  Enter details  n new VM  "
+    "[1] storage  [2] networks  [3] host  q quit"
 )
 
 class ConnectionsScreen(ModalScreen):
@@ -142,6 +142,7 @@ class DomainsScreen(Screen):
         Binding("2", "goto_networks", "Networks", show=False),
         Binding("3", "goto_host", "Host", show=False),
         Binding("c", "console", "Console", show=False),
+        Binding("n", "new_vm", "New VM"),
     ]
 
     def __init__(self, uri: str) -> None:
@@ -412,6 +413,20 @@ class DomainsScreen(Screen):
         from .host import HostScreen
 
         self.app.push_screen(HostScreen())
+
+    def action_new_vm(self) -> None:
+        self.run_worker(self._open_new_vm())
+
+    async def _open_new_vm(self) -> None:
+        from .newvm import NewVMScreen
+
+        names = ["default"]
+        if self._client is not None:
+            try:
+                names = [n.name for n in await self._client.list_networks()] or ["default"]
+            except Exception:
+                pass
+        self.app.push_screen(NewVMScreen(names))
 
     def action_console(self) -> None:
         d = self._target()

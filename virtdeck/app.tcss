@@ -114,6 +114,31 @@ DataTable > .datatable--cursor {
     height: 1;
 }
 
+#newvm-actions {
+    dock: bottom;
+    height: 3;
+    background: $boost;
+    align-horizontal: right;
+    padding: 0 1;
+}
+
+#newvm-actions Button {
+    margin-left: 2;
+}
+
+#newvm-tabs TextArea {
+    height: 12;
+}
+
+#command-preview {
+    height: 5;
+}
+
+#install-log {
+    height: 8;
+    border: round $accent 30%;
+}
+
 ModalScreen {
     align: center middle;
 }
