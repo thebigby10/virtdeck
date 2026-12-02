@@ -1,0 +1,48 @@
+[build-system]
+requires = ["hatchling"]
+build-backend = "hatchling.build"
+
+[project]
+name = "virtdeck"
+version = "0.1.0"
+description = "A modern terminal UI for managing libvirt virtual machines."
+readme = "README.md"
+requires-python = ">=3.10"
+license = { text = "GPL-2.0-or-later" }
+authors = [{ name = "virtdeck contributors" }]
+keywords = ["libvirt", "qemu", "kvm", "tui", "textual", "virtualization"]
+classifiers = [
+  "Environment :: Console",
+  "Intended Audience :: System Administrators",
+  "Programming Language :: Python :: 3",
+  "Topic :: System :: Systems Administration",
+  "Topic :: System :: Emulators",
+]
+dependencies = [
+  "textual>=8.2,<9",
+  # libvirt-python is a C binding that requires libvirt headers on the host.
+  # It is listed as a core dependency for real use; `pip install .` on a host
+  # without libvirt will fail, which mirrors how virt-manager itself is packaged.
+  "libvirt-python>=9.0",
+]
+
+[project.optional-dependencies]
+dev = [
+  "pytest>=8",
+  "pytest-asyncio>=0.24",
+  "textual-dev>=1.7",
+]
+
+[project.scripts]
+virtdeck = "virtdeck.cli:main"
+
+[project.urls]
+Homepage = "https://github.com/virt-manager/virt-manager"
+
+[tool.hatch.build.targets.wheel]
+packages = ["virtdeck"]
+
+[tool.pytest.ini_options]
+asyncio_mode = "auto"
+asyncio_default_fixture_loop_scope = "function"
+testpaths = ["tests"]
