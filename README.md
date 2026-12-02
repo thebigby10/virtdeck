@@ -19,8 +19,10 @@ Work in progress. Phases 1–3 are in:
   create/start/stop/autostart/delete, XML preview.
 - **Host** (`3`): node identity, capacity, and live CPU/memory with per-domain breakdown.
 - **Console** (`c`): an in-terminal serial console for a running VM; Ctrl+] detaches.
+- **New VM** (`n`): a wizard that builds and runs a virt-install command, previews it,
+  streams its output, or defines a VM from generated or pasted XML.
 
-The new-VM wizard comes next.
+All planned phases are in.
 
 ## Requirements
 
