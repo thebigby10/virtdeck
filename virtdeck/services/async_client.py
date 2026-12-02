@@ -190,6 +190,10 @@ class AsyncLibvirt:
     async def close(self) -> None:
         await self._service.disconnect()
 
+    # console
+    async def open_console(self, name: str, dev: str = ""):
+        return await self._run(self._backend.open_console, name, dev)
+
 
 async def connect(uri: str) -> AsyncLibvirt:
     """Open a connection off the event loop and return its async facade."""

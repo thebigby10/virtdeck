@@ -114,6 +114,9 @@ class _Domain:
     def revertToSnapshot(self, snap, flags: int = 0):
         pass
 
+    def openConsole(self, dev, stream, flags: int = 0):
+        stream._console_attached = True
+
 
 class _Snapshot:
     def __init__(self, name: str) -> None:
@@ -210,6 +213,9 @@ class _Connection:
         self.__init_nets__()
         self._nets[name] = _Network(name, active=False)
         return self._nets[name]
+
+    def newStream(self, flags: int = 0):
+        return _FakeStream()
 
     def __init_pools__(self):
         if not hasattr(self, "_pools"):
@@ -356,6 +362,34 @@ class _Network:
             "<bridge name='virbr0'/>"
             "<ip address='192.168.122.1' netmask='255.255.255.0'/></network>"
         )
+
+
+class _FakeStream:
+    """Mimics virStream: recv() returns queued bytes, send() appends an echo."""
+
+    def __init__(self):
+        import queue as _q
+        self._q = _q.Queue()
+        self._closed = False
+        self._q.put(b"login: ")
+
+    def recv(self, n):
+        if self._closed:
+            return b""
+        try:
+            return self._q.get(timeout=0.05)
+        except Exception:
+            return None  # timeout; the reader loop checks our stop flag between reads
+
+    def send(self, data):
+        self._q.put(bytes(data))  # echo the whole chunk, like a serial line
+        return len(data)
+
+    def abort(self):
+        self._closed = True
+
+    def finish(self):
+        self._closed = True
 
 
 def open(uri: str) -> _Connection:  # noqa: A001 - mirrors libvirt API

@@ -789,6 +789,91 @@ class LibvirtBackend:
             self._open()
         return self._conn
 
+    # -- console --------------------------------------------------------------
+
+    def open_console(self, name: str, dev: str = "") -> "ConsoleSession":
+        """Open a session's serial console as a threaded byte pump.
+
+        The returned session owns one libvirt stream. A daemon thread reads the
+        stream and hands chunks to the caller's loop; writes are serialized
+        through the same lock. Only one console per domain at a time is opened.
+        """
+        with self._lock:
+            conn = self._require_conn()
+            dom = self._lookup(name)
+            stream = conn.newStream(0)
+            # Prefer the explicit device name; empty means virsh's default.
+            if dev:
+                dom.openConsole(dev, stream, 0)
+            else:
+                try:
+                    dom.openConsole(None, stream, 0)
+                except TypeError:
+                    dom.openConsole("", stream, 0)
+        return ConsoleSession(self, stream)
+
+
+class ConsoleSession:
+    """A running console stream bridged to a background reader thread."""
+
+    def __init__(self, backend: "LibvirtBackend", stream) -> None:
+        self._backend = backend
+        self._stream = stream
+        self._thread: threading.Thread | None = None
+        self._stop = threading.Event()
+        self._queue = None
+        self._loop = None
+        self.closed = False
+
+    def attach_queue(self, loop, queue) -> None:
+        self._loop = loop
+        self._queue = queue
+
+    def start(self) -> None:
+        self._thread = threading.Thread(target=self._run, name="virtdeck-console", daemon=True)
+        self._thread.start()
+
+    def _run(self) -> None:
+        while not self._stop.is_set():
+            try:
+                data = self._stream.recv(4096)
+            except Exception as exc:  # stream finished/aborted
+                self._post(("error", str(exc)))
+                break
+            if data is None:
+                # recv timed out (test streams); real libvirt blocks in recv.
+                continue
+            if not data:
+                self._post(("eof", None))
+                break
+            self._post(("data", data))
+        self.closed = True
+
+    def _post(self, item) -> None:
+        if self._loop is not None and self._queue is not None:
+            self._loop.call_soon_threadsafe(self._queue.put_nowait, item)
+
+    def send(self, data: bytes) -> None:
+        with self._backend._lock:
+            if self.closed:
+                return
+            try:
+                self._stream.send(bytes(data))
+            except Exception:
+                self.closed = True
+
+    def close(self) -> None:
+        self._stop.set()
+        with self._backend._lock:
+            self.closed = True
+            try:
+                self._stream.abort()
+            except Exception:
+                pass
+        if self._thread is not None:
+            self._thread.join(timeout=1.0)
+            self._thread = None
+
 
 def _now_ns() -> int:
     import time
