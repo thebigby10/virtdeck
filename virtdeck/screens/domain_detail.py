@@ -30,8 +30,8 @@ from ..services.models import DomainDetail
 from ..widgets.common import KeyHint, SectionTitle, StatBar
 
 KEYHINT = (
-    "e edit hardware  x XML  n new snapshot  v revert  d delete snapshot  "
-    "c clone  Esc back  Ctrl+R reload"
+    "e edit hardware  x XML  c console  n new snapshot  v revert  d delete snapshot  "
+    "C clone  Esc back"
 )
 
 
@@ -43,7 +43,8 @@ class DomainDetailScreen(Screen):
         Binding("n", "new_snapshot", "Snapshot"),
         Binding("v", "revert_snapshot", "Revert", show=False),
         Binding("d", "delete_snapshot", "Delete snapshot", show=False),
-        Binding("c", "clone", "Clone"),
+        Binding("C", "clone", "Clone"),
+        Binding("c", "console", "Console"),
     ]
 
     def __init__(self, name: str) -> None:
@@ -318,6 +319,16 @@ class DomainDetailScreen(Screen):
 
     def action_view_xml(self) -> None:
         self.query_one("#detail-tabs", TabbedContent).active = "tab-xml"
+
+    def action_console(self) -> None:
+        if self._detail is None:
+            return
+        if not self._detail.state.is_active:
+            self.report_error("Start the VM before opening its console.")
+            return
+        from .console import ConsoleScreen
+
+        self.app.push_screen(ConsoleScreen(self._name))
 
     def report_error(self, message: str) -> None:
         try:

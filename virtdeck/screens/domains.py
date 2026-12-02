@@ -141,6 +141,7 @@ class DomainsScreen(Screen):
         Binding("1", "goto_storage", "Storage", show=False),
         Binding("2", "goto_networks", "Networks", show=False),
         Binding("3", "goto_host", "Host", show=False),
+        Binding("c", "console", "Console", show=False),
     ]
 
     def __init__(self, uri: str) -> None:
@@ -411,6 +412,16 @@ class DomainsScreen(Screen):
         from .host import HostScreen
 
         self.app.push_screen(HostScreen())
+
+    def action_console(self) -> None:
+        d = self._target()
+        if d and self._client is not None:
+            if not d.state.is_active:
+                self.report_error("Start the VM before opening its console.")
+                return
+            from .console import ConsoleScreen
+
+            self.app.push_screen(ConsoleScreen(d.name))
 
     def report_error(self, message: str) -> None:
         self.report_background_error(message)
