@@ -18,8 +18,9 @@ Work in progress. Phases 1–3 are in:
 - **Networks** (`2`): virtual networks with forward mode, bridge, subnet and lease count,
   create/start/stop/autostart/delete, XML preview.
 - **Host** (`3`): node identity, capacity, and live CPU/memory with per-domain breakdown.
+- **Console** (`c`): an in-terminal serial console for a running VM; Ctrl+] detaches.
 
-The in-terminal serial console and the new-VM wizard come next.
+The new-VM wizard comes next.
 
 ## Requirements
 
